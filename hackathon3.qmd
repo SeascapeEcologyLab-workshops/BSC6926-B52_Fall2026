@@ -1,0 +1,36 @@
+---
+title: "Hackathon 3"
+format: 
+  html:
+    toc: true
+    theme: yeti
+---
+
+
+## Instructions
+
+Please, using quarto or rmarkdown, answer the questions below. Work in your assigned groups. Render document and turn PDF in on Canvas by the end of the workshop. 
+
+## Data for questions
+
+For Hackathon 3, you will use a fish survey dataset from the Moorea Coral Reef (MCR) Long term ecological research (LTER) [site](https://mcr.lternet.edu/). This [dataset](https://portal.edirepository.org/nis/mapbrowse?packageid=knb-lter-mcr.6.62) describes the species abundance and estimated size distributions (total body length to the greatest precision possible) of fishes surveyed as part of MCR LTER's annual reef fish monitoring program. The metadata for this dataset can be found [here](https://portal.edirepository.org/nis/metadataviewer?packageid=knb-lter-mcr.6.62).
+
+## Questions
+
+1. Using any of the graphical analyses (e.g., dominance/species richness curves or heat maps) to explore the reef community dataset. How does the richness and evenness compare across the different reef sites?
+```{r}
+
+```
+Short answer q1:
+
+2. Using NMDS plot and compare the different reef sites. Which sites are the most similar to one another based on the NMDS figure?
+```{r}
+
+```
+Short answer q2:
+
+3. Plot the annual trajectory of the community at each reef site. Which site had the most cummulative change? Which sites appear to be the least resilient and why?
+```{r}
+
+```
+Short answer q3:
