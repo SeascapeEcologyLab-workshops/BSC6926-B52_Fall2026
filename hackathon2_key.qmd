@@ -249,7 +249,7 @@ ps2 = stoch.projection(matrices = q2b, n0 = p, tmax = 50, nreps = 100, prob = c(
          total = Colonies + Fragments + Crusts,
          type = 'higher low')
 
-ps3 = stoch.projection(matrices = q2b, n0 = p, tmax = 50, nreps = 100, prob = c(0.9, 0.02, 0.02)) |> 
+ps3 = stoch.projection(matrices = q2b, n0 = p, tmax = 50, nreps = 100, prob = c(0.9, 0.02, 0.08)) |> 
   as_tibble() |>  
   mutate(rep = row_number(),
          total = Colonies + Fragments + Crusts,

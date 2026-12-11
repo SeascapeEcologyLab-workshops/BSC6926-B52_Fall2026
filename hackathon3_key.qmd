@@ -1,0 +1,232 @@
+---
+title: "Hackathon 3"
+format: 
+  html:
+    toc: true
+    theme: yeti
+---
+
+
+## Instructions
+
+Please, using quarto or rmarkdown, answer the questions below. Work in your assigned groups. Render document and turn PDF in on Canvas by the end of the workshop. 
+
+## Data for questions
+
+For Hackathon 3, you will use a fish survey dataset from the Moorea Coral Reef (MCR) Long term ecological research (LTER) [site](https://mcr.lternet.edu/). This [dataset](https://portal.edirepository.org/nis/mapbrowse?packageid=knb-lter-mcr.6.62) describes the species abundance and estimated size distributions (total body length to the greatest precision possible) of fishes surveyed as part of MCR LTER's annual reef fish monitoring program. The metadata for this dataset can be found [here](https://portal.edirepository.org/nis/metadataviewer?packageid=knb-lter-mcr.6.62).
+
+## Questions
+
+1. Using any of the graphical analyses (e.g., dominance/species richness curves or heat maps) to explore the reef community dataset. How does the richness and evenness compare across the different reef sites?
+```{r}
+library(tidyverse)
+
+df = read_csv("data/MCR_LTER_Annual_Fish_Survey_20230615.csv") 
+
+# heat total abundance
+df_hm = df |> 
+      #drop_na(Year) |> 
+      group_by(Site, Taxonomy) |> 
+      summarize(abund = sum(Count)) 
+
+
+ggplot(df_hm, aes(Site, Taxonomy))+
+      geom_raster(aes(fill = log(abund)))+
+      scale_fill_viridis_c(option = 'mako')+
+      theme_bw()
+
+# dominance 
+df_d = df |> 
+    group_by(Site) |> 
+    filter(Count > 0) |> 
+    mutate(Total = sum(Count)) |> 
+    group_by(Site, Taxonomy) |>
+    summarise(Count_Spp = sum(Count),
+              Total_Count = max(Total)) |> 
+    mutate(p_i = Count_Spp/Total_Count, 
+           rank = length(unique(Taxonomy))-rank(p_i)) |> 
+    ungroup()
+
+ggplot(df_d, aes(rank, p_i, color = as.factor(Site)))+
+  geom_line(linewidth = 1)+
+  labs(x = 'Species rank',
+       y = 'Dominance',
+       color = 'site')+
+  theme_bw()
+
+## K-dominance curves
+# Cumulative dominance by species rank
+
+
+df_k = df |> 
+    group_by(Site) |> 
+    filter(Count > 0) |> 
+    mutate(Total = sum(Count)) |> 
+    ungroup() |> 
+    group_by(Site, Taxonomy) |>
+    summarise(Count_Spp = sum(Count),
+              Total_Count = max(Total)) |> 
+    mutate(p_i = Count_Spp/Total_Count, 
+           rank = length(unique(Taxonomy))-rank(p_i)) |> 
+    arrange(rank, .by_group = T) |> 
+  mutate(cumsum = cumsum(p_i))
+
+ggplot(df_k, aes(rank, cumsum, color = as.factor(Site)))+
+  geom_line(linewidth = 1)+
+  labs(x = 'Species rank',
+       y = 'Cumulative Dominance',
+       color = 'site')+
+  theme_bw()
+
+
+df_sr = df |> 
+  group_by(Site, Date, Taxonomy) |> 
+  summarize(Total = sum(Count)) |> 
+  mutate(sample_ID = cur_group_id()) |> 
+  ungroup() |> 
+  drop_na(Site) |> 
+  select(-Date) |> 
+  nest(.by = Site) |> 
+  mutate(curve = map(data, \(data){
+    sample_ID  = unique(data$sample_ID)
+
+    iterations = 50
+
+    # store data
+    spp = tibble(
+               n_samp = rep(1:length(sample_ID),times = iterations), 
+               n_spp = NA,
+               i = rep(1:iterations, each = length(sample_ID)))
+
+    for (j in 1:iterations) {
+      # create random sample order
+      sID = sample(sample_ID)
+      for (i in 1:length(sample_ID)) {
+        # sample ID to include
+        samp = sID[1:i]
+    
+        # include only sample numbers
+      d = data |>
+        filter(sample_ID %in% samp,
+             Total > 0)
+    
+      spp$n_spp[i+((j-1)*length(sample_ID))] = length(unique(d$Taxonomy))
+  }
+}
+
+  avg = spp |> 
+      group_by(n_samp) |> 
+      summarize(m_spp = mean(n_spp, na.rm = T),
+                sd_spp = sd(n_spp, na.rm = T))
+  
+  return(avg)
+  }))
+
+df_sr |> 
+  select(Site, curve) |> 
+  unnest(curve) |> 
+ggplot( aes(n_samp, m_spp,  fill = as.factor(Site)))+
+  geom_ribbon(aes(ymin = m_spp - sd_spp, ymax = m_spp + sd_spp), alpha = 0.5)+
+  geom_line(aes(color = as.factor(Site)), linewidth = 1)+
+  labs(x = 'Number of Samples',
+       y = 'Number of Species',
+       color = 'Site',
+       fill = 'Site')+
+  theme_bw()
+```
+Short answer q1:
+
+2. Using NMDS plot and compare the different reef sites. Which sites are the most similar to one another based on the NMDS figure?
+```{r}
+library(vegan)
+# with only all
+df_all = read_csv("data/MCR_LTER_Annual_Fish_Survey_20230615.csv") |> 
+      # filter(Taxonomy %in% df75$Taxonomy) |> 
+      drop_na(Site) |> 
+      group_by(Year, Site, Taxonomy) |> 
+      summarize(abund = sum(Count), .groups = 'drop') |> 
+      pivot_wider(names_from = Taxonomy, values_from = abund, values_fill = 0)  |> 
+      unite(sy, c('Site', 'Year')) |> 
+      column_to_rownames('sy')
+
+nmds.bc_all = metaMDS(df_all, distance = "bray", k = 2, try = 100)
+
+nmds_output_all = data.frame(nmds.bc_all[["points"]]) |> 
+      rownames_to_column('sy') |> 
+      separate(sy, into = c("Site", "Year"), sep = "_")
+
+ggplot(nmds_output_all, aes(MDS1, MDS2, color = Site))+
+  geom_point(size = 4)+
+  scale_color_viridis_d(option = 'turbo')+
+  theme_bw()
+
+nmds.jc_all = metaMDS(df_all, distance = "jaccard", k = 2, try = 100)
+
+nmds_output_all = data.frame(nmds.jc_all[["points"]]) |> 
+      rownames_to_column('sy') |> 
+      separate(sy, into = c("Site", "Year"), sep = "_")
+
+ggplot(nmds_output_all, aes(MDS1, MDS2, color = Site))+
+  geom_point(size = 4)+
+  scale_color_viridis_d(option = 'turbo')+
+  theme_bw()
+```
+Short answer q2:
+
+3. Plot the annual trajectory of the community at each reef site. Which site had the most cummulative change? Which sites appear to be the least resilient and why?
+```{r}
+# all 
+nmds.br_all = metaMDS(df_all, distance = "bray", k = 2, try = 100)
+
+# convert nMDS to tibble
+df_nmds_all = data.frame(nmds.br_all[["points"]]) |> 
+      rownames_to_column('sy') |> 
+      separate(sy, into = c("Site", "Year"), sep = "_") |> 
+      # add end points of each segment for arrow
+      group_by(Site) |> 
+      mutate(xend = lead(MDS1), yend = lead(MDS2))
+
+# plot 
+ggplot(df_nmds_all, aes(MDS1, MDS2))+
+      geom_segment(aes(xend = xend, yend = yend, color = Site),
+                   linewidth = 1,
+                   arrow = arrow(length = unit(0.25, "cm")))+
+      #ggrepel::geom_text_repel(aes(label=Year))+
+     # facet_wrap(~Site)+
+      labs(x = 'NMDS1', y = 'NMDS2',
+           color = 'Basin')+
+      scale_color_viridis_d(option = 'turbo')+
+      theme_bw()+
+      theme(legend.position = 'none')
+
+library(ecotraj)
+#all 
+df_all = read_csv("data/MCR_LTER_Annual_Fish_Survey_20230615.csv") |> 
+      drop_na(Site) |> 
+      group_by(Year, Site, Taxonomy) |> 
+      summarize(abund = sum(Count), .groups = 'drop') |> 
+      pivot_wider(names_from = Taxonomy, values_from = abund, values_fill = 0) 
+
+b_dist = vegdist(df_all[,3:length(df_all)], 'bray')
+
+# site data
+site = df_all$Site
+
+# survey 
+survey = df_all$Year |> as.integer()
+# define trajectory
+d = defineTrajectories(b_dist, sites = site, surveys =survey)
+
+tl = trajectoryLengths(d) |> 
+      rownames_to_column(var = 'Site') |> 
+      as_tibble()
+
+# total trajectory length 
+ggplot(tl, aes(Site, Path, fill = Site))+
+      geom_col()+
+      labs(x = 'Site', y = 'Trajectory total distance')+
+      scale_fill_viridis_d()+
+      theme_bw()+
+      theme(legend.position = 'none')
+```
+Short answer q3:
